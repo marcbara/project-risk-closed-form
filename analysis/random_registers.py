@@ -1,0 +1,92 @@
+"""Randomised register study: many registers per design family, reserve
+error of CF and normal approximation at four confidence levels.
+Writes results/random_registers.csv."""
+import itertools
+import os
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from cfmodel import (aggregate, cf_reserve, normal_reserve, simulate,
+                     lognormal_params, risk_cumulants)
+
+OUT = Path(__file__).resolve().parent / "results"
+SIZES = [5, 10, 20, 30, 50, 100]
+UNCERTAINTY = {"moderate": (2.5, 4.0), "high": (6.0, 10.0)}
+DOMINANT = [False, True]
+REPS = 40
+ALPHAS = [0.80, 0.90, 0.95, 0.99]
+N_SIMS = 200_000
+MASTER_SEED = 777
+
+
+def make_register(rng, n, unc, dominant):
+    lo, hi = UNCERTAINTY[unc]
+    n_opp = int(round(0.2 * n))
+    s = np.array([1.0] * (n - n_opp) + [-1.0] * n_opp)
+    p = rng.uniform(0.05, 0.60, n)
+    median = np.exp(rng.uniform(np.log(5_000), np.log(100_000), n))
+    ratio = rng.uniform(lo, hi, n)
+    q10 = median / np.sqrt(ratio)
+    q90 = median * np.sqrt(ratio)
+    if dominant:
+        # risk 0 (a threat): p in [0.5, 0.9], expected impact equal to the
+        # summed expected impact of all other risks
+        mu, sigma = lognormal_params(q10, q90)
+        ed = np.exp(mu + sigma**2 / 2)
+        p[0] = rng.uniform(0.5, 0.9)
+        target = (p[1:] * ed[1:]).sum()
+        scale = target / (p[0] * ed[0])
+        q10[0] *= scale
+        q90[0] *= scale
+    return p, q10, q90, s
+
+
+def run_one(args):
+    fam_id, rep, n, unc, dominant = args
+    rng = np.random.default_rng([MASTER_SEED, fam_id, rep])
+    p, q10, q90, s = make_register(rng, n, unc, dominant)
+    mu, sigma = lognormal_params(q10, q90)
+    mean, sd, g1, g2 = aggregate(p, mu, sigma, s)
+    _, v, _, _ = risk_cumulants(p, mu, sigma, s)
+    x = simulate(p, mu, sigma, s, N_SIMS, rng)
+    x.sort()
+    rows = []
+    for a in ALPHAS:
+        idx = int(np.ceil(a * N_SIMS)) - 1
+        r_mc = x[idx] - mean
+        half = 1.96 * np.sqrt(N_SIMS * a * (1 - a))
+        lo = x[max(int(np.floor(N_SIMS * a - half)), 0)]
+        hi = x[min(int(np.ceil(N_SIMS * a + half)), N_SIMS - 1)]
+        r_cf = float(cf_reserve(a, p, mu, sigma, s))
+        r_n = float(normal_reserve(a, p, mu, sigma, s))
+        rows.append(dict(
+            n=n, uncertainty=unc, dominant=dominant, rep=rep, alpha=a,
+            g1=g1, g2=g2, max_var_share=float(v.max() / v.sum()),
+            r_mc=r_mc, r_cf=r_cf, r_norm=r_n,
+            err_cf=(r_cf - r_mc) / r_mc, err_norm=(r_n - r_mc) / r_mc,
+            ci_half=(hi - lo) / 2 / r_mc,
+            cov_cf=np.searchsorted(x, mean + r_cf, side="right") / N_SIMS,
+        ))
+    return rows
+
+
+def main():
+    jobs = []
+    for fam_id, (n, unc, dom) in enumerate(
+            itertools.product(SIZES, UNCERTAINTY, DOMINANT)):
+        for rep in range(REPS):
+            jobs.append((fam_id, rep, n, unc, dom))
+    rows = []
+    with ProcessPoolExecutor(max_workers=max(1, (os.cpu_count() or 2) - 2)) as ex:
+        for r in ex.map(run_one, jobs, chunksize=4):
+            rows.extend(r)
+    df = pd.DataFrame(rows)
+    df.to_csv(OUT / "random_registers.csv", index=False)
+    print(len(df) // len(ALPHAS), "registers")
+
+
+if __name__ == "__main__":
+    main()
