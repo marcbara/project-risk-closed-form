@@ -189,6 +189,7 @@ r1["glob"] = _glob(r1.g1, r1.g2)
 r1["loc"] = [_loc(a, b) for a, b in zip(r1.g1, r1.g2)]
 mac("shareGlobalNonMonoLowKurt", f"{100*(~r1[r1.g2 <= 2].glob).mean():.0f}")
 mac("nLocalNonMonoUpToEight", str(int((~r1[r1.g2 <= 8]["loc"]).sum())))
+mac("nLocalNonMonoUpToEightWord", {0: "no register", 1: "only one register"}.get(int((~r1[r1.g2 <= 8]["loc"]).sum()), str(int((~r1[r1.g2 <= 8]["loc"]).sum())) + " registers"))
 mac("shareLocalNonMonoAboveEight", f"{100*(~r1[r1.g2 > 8]['loc']).mean():.0f}")
 mac("nNegKurt", str(int((r1.g2 < 0).sum())))
 
