@@ -70,6 +70,28 @@ def normal_reserve(alpha, p, mu, sigma, s):
     return sd * NormalDist().inv_cdf(alpha)
 
 
+def np2_reserve(alpha, p, mu, sigma, s):
+    """Three-cumulant (Normal Power / skewness-only Cornish-Fisher) reserve."""
+    mean, sd, g1, g2 = aggregate(p, mu, sigma, s)
+    z, a1, _, _ = cf_coefficients(alpha)
+    return sd * (z + a1 * g1)
+
+
+def tgamma_reserve(alpha, p, mu, sigma, s):
+    """Translated-gamma reserve matching mean, variance and skewness.
+    For negative skewness the gamma is fitted to -X; near zero, normal."""
+    from scipy.stats import gamma
+    mean, sd, g1, g2 = aggregate(p, mu, sigma, s)
+    g1 = float(g1)
+    if abs(g1) < 1e-6:
+        return float(sd) * NormalDist().inv_cdf(alpha)
+    k = 4.0 / g1**2
+    theta = float(sd) * abs(g1) / 2.0
+    if g1 > 0:
+        return theta * gamma.ppf(alpha, k) - k * theta
+    return k * theta - theta * gamma.ppf(1 - alpha, k)
+
+
 def simulate(p, mu, sigma, s, n_sims, rng, chunk=200_000):
     """Monte Carlo draws of the aggregate impact X."""
     n_risks = len(p)

@@ -1,6 +1,12 @@
 """Randomised register study: many registers per design family, reserve
-error of CF and normal approximation at four confidence levels.
-Writes results/random_registers.csv."""
+error of CF, NP2 (three-cumulant), translated gamma and normal approximation
+at four confidence levels.
+  python random_registers.py            -> results/random_registers.csv
+  python random_registers.py --holdout  -> results/random_registers_holdout.csv
+The hold-out design differs from the main one (wider probabilities, more
+opportunities, impact sizes over three orders of magnitude) and is used only
+to check the accuracy thresholds derived from the main design."""
+import sys
 import itertools
 import os
 from concurrent.futures import ProcessPoolExecutor
@@ -10,7 +16,8 @@ import numpy as np
 import pandas as pd
 
 from cfmodel import (aggregate, cf_reserve, normal_reserve, simulate,
-                     lognormal_params, risk_cumulants)
+                     lognormal_params, risk_cumulants, np2_reserve,
+                     tgamma_reserve)
 
 OUT = Path(__file__).resolve().parent / "results"
 SIZES = [5, 10, 20, 30, 50, 100]
@@ -20,6 +27,10 @@ REPS = 40
 ALPHAS = [0.80, 0.90, 0.95, 0.99]
 N_SIMS = 200_000
 MASTER_SEED = 777
+HOLDOUT = "--holdout" in sys.argv
+HO_SIZES = [10, 20, 50, 100]
+HO_REPS = 60
+HO_SEED = 31337
 
 
 def make_register(rng, n, unc, dominant):
@@ -44,10 +55,23 @@ def make_register(rng, n, unc, dominant):
     return p, q10, q90, s
 
 
+def make_holdout_register(rng, n):
+    n_opp = int(round(0.4 * n))
+    s = np.array([1.0] * (n - n_opp) + [-1.0] * n_opp)
+    p = rng.uniform(0.05, 0.90, n)
+    median = np.exp(rng.uniform(np.log(1_000), np.log(1_000_000), n))
+    ratio = rng.uniform(2.5, 6.0, n)
+    return p, median / np.sqrt(ratio), median * np.sqrt(ratio), s
+
+
 def run_one(args):
     fam_id, rep, n, unc, dominant = args
-    rng = np.random.default_rng([MASTER_SEED, fam_id, rep])
-    p, q10, q90, s = make_register(rng, n, unc, dominant)
+    if unc == "holdout":
+        rng = np.random.default_rng([HO_SEED, fam_id, rep])
+        p, q10, q90, s = make_holdout_register(rng, n)
+    else:
+        rng = np.random.default_rng([MASTER_SEED, fam_id, rep])
+        p, q10, q90, s = make_register(rng, n, unc, dominant)
     mu, sigma = lognormal_params(q10, q90)
     mean, sd, g1, g2 = aggregate(p, mu, sigma, s)
     _, v, _, _ = risk_cumulants(p, mu, sigma, s)
@@ -62,7 +86,11 @@ def run_one(args):
         hi = x[min(int(np.ceil(N_SIMS * a + half)), N_SIMS - 1)]
         r_cf = float(cf_reserve(a, p, mu, sigma, s))
         r_n = float(normal_reserve(a, p, mu, sigma, s))
+        r_np2 = float(np2_reserve(a, p, mu, sigma, s))
+        r_tg = float(tgamma_reserve(a, p, mu, sigma, s))
         rows.append(dict(
+            r_np2=r_np2, r_tg=r_tg,
+            err_np2=(r_np2 - r_mc) / r_mc, err_tg=(r_tg - r_mc) / r_mc,
             n=n, uncertainty=unc, dominant=dominant, rep=rep, alpha=a,
             g1=g1, g2=g2, max_var_share=float(v.max() / v.sum()),
             r_mc=r_mc, r_cf=r_cf, r_norm=r_n,
@@ -75,16 +103,22 @@ def run_one(args):
 
 def main():
     jobs = []
-    for fam_id, (n, unc, dom) in enumerate(
-            itertools.product(SIZES, UNCERTAINTY, DOMINANT)):
-        for rep in range(REPS):
-            jobs.append((fam_id, rep, n, unc, dom))
+    if HOLDOUT:
+        for fam_id, n in enumerate(HO_SIZES):
+            for rep in range(HO_REPS):
+                jobs.append((fam_id, rep, n, "holdout", False))
+    else:
+        for fam_id, (n, unc, dom) in enumerate(
+                itertools.product(SIZES, UNCERTAINTY, DOMINANT)):
+            for rep in range(REPS):
+                jobs.append((fam_id, rep, n, unc, dom))
     rows = []
     with ProcessPoolExecutor(max_workers=max(1, (os.cpu_count() or 2) - 2)) as ex:
         for r in ex.map(run_one, jobs, chunksize=4):
             rows.extend(r)
     df = pd.DataFrame(rows)
-    df.to_csv(OUT / "random_registers.csv", index=False)
+    name = "random_registers_holdout.csv" if HOLDOUT else "random_registers.csv"
+    df.to_csv(OUT / name, index=False)
     print(len(df) // len(ALPHAS), "registers")
 
 

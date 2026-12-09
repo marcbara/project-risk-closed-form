@@ -1,4 +1,4 @@
-"""Builds every number and table body quoted in the revised paper
+"""Builds every number, table body and figure quoted in the revised paper
 from the persisted results in analysis/results/. Output: analysis/generated/
   numbers.tex   \\newcommand macros
   tab_*.tex     table bodies (rows only)
@@ -48,16 +48,21 @@ for k in order:
     s = sc[(sc.key == k)]
     s90 = s[s.alpha == 0.90].iloc[0]
     rows1.append(
-        f"{names[k]} & {int(s90.n)} ({int(s90.n_threats)}/{int(s90.n_opps)}) & "
+        f"{names[k]} & {int(s90.n)} & {int(s90.n_threats)}/{int(s90.n_opps)} & "
         f"{s90.g1:.2f} & {s90.g2:.2f} & {100*s90.max_var_share:.0f} & "
         f"{thou(s90["mean"])} & {thou(s90.r_mc)} \\\\")
-    cells = []
-    for a in [0.80, 0.90, 0.95, 0.99]:
-        r = s[np.isclose(s.alpha, a)].iloc[0]
-        cells += [pct(r.err_cf_r, 1, True), pct(r.err_n_r, 1, True)]
-    rows2.append(f"{names[k]} & " + " & ".join(cells) + " \\\\")
 (GEN / "tab_scenarios.tex").write_text("\n".join(rows1) + "\n")
-(GEN / "tab_scenario_errors.tex").write_text("\n".join(rows2) + "\n")
+for part, alist in [("a", [0.80, 0.90]), ("b", [0.95, 0.99])]:
+    rows2 = []
+    for k in order:
+        s = sc[(sc.key == k)]
+        cells = []
+        for a in alist:
+            r = s[np.isclose(s.alpha, a)].iloc[0]
+            cells += [pct(r.err_cf_r, 1, True), pct(r.err_tg_r, 1, True),
+                      pct(r.err_np2_r, 1, True), pct(r.err_n_r, 1, True)]
+        rows2.append(f"{names[k]} & " + " & ".join(cells) + " \\\\")
+    (GEN / f"tab_scenario_errors_{part}.tex").write_text("\n".join(rows2) + "\n")
 
 def scen(k, a):
     return sc[(sc.key == k) & np.isclose(sc.alpha, a)].iloc[0]
@@ -68,6 +73,8 @@ for k, tag in [("baseline", "Base"), ("hetero", "Het"), ("highunc", "Hu"),
         r = scen(k, a)
         mac(f"err{tag}CF{at}", pct(r.err_cf_r, 1, True))
         mac(f"err{tag}N{at}", pct(r.err_n_r, 1, True))
+        mac(f"err{tag}TG{at}", pct(r.err_tg_r, 1, True))
+        mac(f"err{tag}NPtwo{at}", pct(r.err_np2_r, 1, True))
         mac(f"abserr{tag}CF{at}", pct(abs(r.err_cf_r), 1))
         mac(f"abserr{tag}N{at}", pct(abs(r.err_n_r), 1))
         mac(f"cov{tag}CF{at}", f"{100*r.cov_cf:.1f}")
@@ -79,6 +86,7 @@ typical = sc[sc.key.isin(["baseline", "small", "large", "balanced"])]
 mac("maxAbsErrTypicalCF", pct(typical.err_cf_r.abs().max(), 1))
 mac("maxAbsErrTypicalN", pct(typical.err_n_r.abs().max(), 1))
 mac("maxCIhalf", pct(sc.ci_half_r.max(), 1))
+mac("maxAbsErrHuTG", pct(sc[sc.key == "highunc"].err_tg_r.abs().max(), 1))
 mac("nSimsRef", "1{,}000{,}000")
 
 tm = pd.read_csv(RES / "timing.csv")
@@ -92,6 +100,8 @@ mac("speedupBase", thou(tm[tm.key=='baseline'].t_mc_s.iloc[0] / tm[tm.key=='base
 rr = pd.read_csv(RES / "random_registers.csv")
 rr["a_cf"] = rr.err_cf.abs()
 rr["a_n"] = rr.err_norm.abs()
+rr["a_tg"] = rr.err_tg.abs()
+rr["a_np2"] = rr.err_np2.abs()
 n_reg = len(rr) // 4
 mac("nRegisters", f"{n_reg:,}".replace(",", "{,}"))
 mac("nFamilies", str(rr.groupby(["n", "uncertainty", "dominant"]).ngroups))
@@ -108,7 +118,7 @@ for part, alist in [("a", [0.80, 0.90]), ("b", [0.95, 0.99])]:
         for a in alist:
             ba = b[np.isclose(b.alpha, a)]
             cells += [f"{100*ba.a_cf.median():.1f}", f"{100*ba.a_cf.quantile(.9):.1f}",
-                      f"{100*ba.a_n.quantile(.9):.1f}"]
+                      f"{100*ba.a_tg.quantile(.9):.1f}", f"{100*ba.a_n.quantile(.9):.1f}"]
         rows3.append(lab + " & " + " & ".join(cells) + " \\\\")
     (GEN / f"tab_random_{part}.tex").write_text("\n".join(rows3) + "\n")
 
@@ -118,6 +128,40 @@ mac("pNinetyLowKurtCFmax", pct(low.groupby("alpha").a_cf.quantile(.9).max(), 1))
 mac("pNinetyLowKurtNNinetyNine", pct(low[np.isclose(low.alpha, .99)].a_n.quantile(.9), 1))
 mac("pNinetyLowKurtCFNinetyNine", pct(low[np.isclose(low.alpha, .99)].a_cf.quantile(.9), 1))
 mac("shareCFbetterLowKurtNinetyNine", f"{100*(low[np.isclose(low.alpha,.99)].a_cf < low[np.isclose(low.alpha,.99)].a_n).mean():.0f}")
+mac("maxCIhalfLowKurt", pct(low.ci_half.max(), 1))
+mac("maxCIhalfAll", pct(rr.ci_half.max(), 1))
+mid = rr[(rr.g2 > 2) & (rr.g2 <= 4)]
+for a, at in [(0.80, "Eighty"), (0.90, "Ninety"), (0.99, "NinetyNine")]:
+    for nm, sub in [("Mid", mid), ("High", rr[rr.g2 > 4]), ("Low", low)]:
+        sa = sub[np.isclose(sub.alpha, a)]
+        mac(f"pNinety{nm}CF{at}", pct(sa.a_cf.quantile(.9), 1))
+        mac(f"pNinety{nm}TG{at}", pct(sa.a_tg.quantile(.9), 1))
+        mac(f"pNinety{nm}N{at}", pct(sa.a_n.quantile(.9), 1))
+        mac(f"pNinety{nm}NPtwo{at}", pct(sa.a_np2.quantile(.9), 1))
+hi4 = rr[rr.g2 > 4]
+mac("pNinetyHighTGmax", pct(hi4.groupby("alpha").a_tg.quantile(.9).max(), 1))
+mac("pNinetyHighTGmin", pct(hi4.groupby("alpha").a_tg.quantile(.9).min(), 1))
+mac("pNinetyMidTGmax", pct(mid.groupby("alpha").a_tg.quantile(.9).max(), 1))
+mac("pNinetyLowTGmax", pct(low.groupby("alpha").a_tg.quantile(.9).max(), 1))
+lowd = low[low.dominant]
+lown = low[~low.dominant]
+mac("pNinetyLowDomCFmax", pct(lowd.groupby("alpha").a_cf.quantile(.9).max(), 1))
+mac("pNinetyLowNoDomCFmax", pct(lown.groupby("alpha").a_cf.quantile(.9).max(), 1))
+mac("medShareDom", f"{100*rr[rr.dominant].max_var_share.median():.0f}")
+# hold-out design
+ho = pd.read_csv(RES / "random_registers_holdout.csv")
+for c in ["cf", "tg", "norm", "np2"]:
+    ho["a_" + c] = ho["err_" + c].abs()
+mac("nHoldout", str(len(ho) // 4))
+hl = ho[ho.g2 <= 2]
+mac("nHoldoutLow", str(len(hl) // 4))
+mac("pNinetyHoldLowCFmax", pct(hl.groupby("alpha").a_cf.quantile(.9).max(), 1))
+mac("pNinetyHoldLowNNinetyNine", pct(hl[np.isclose(hl.alpha, .99)].a_norm.quantile(.9), 1))
+hm = ho[(ho.g2 > 2) & (ho.g2 <= 4)]
+mac("nHoldoutMid", str(len(hm) // 4))
+mac("pNinetyHoldMidCFmax", pct(hm.groupby("alpha").a_cf.quantile(.9).max(), 1))
+mac("pNinetyHoldMidTGmax", pct(hm.groupby("alpha").a_tg.quantile(.9).max(), 1))
+mac("nHoldoutHigh", str(len(ho[ho.g2 > 4]) // 4))
 vlow = rr[rr.g2 <= 1]
 mac("maxLowKurtOneCF", pct(vlow.a_cf.max(), 1))
 high = rr[rr.g2 > 4]
@@ -217,6 +261,20 @@ for rank, i in enumerate(top, 1):
     mac(f"sensDeriv{w}", thou(g[i] / 100))          # reserve change per +0.01 in p_i
     mac(f"sensElast{w}", f"{el[i]:.3f}")
 mac("sensSumElastPos", f"{el[el > 0].sum():.2f}")
+
+# ---------------------------------------------------------- review checks
+ck = pd.read_csv(RES / "checks_sens.csv")
+mac("sensMCDerivOne", thou(ck.dCR_dp_mc.iloc[0] / 100))
+mac("sensMaxRelDiff", pct((ck.dCR_dp_cf / ck.dCR_dp_mc - 1).abs().max(), 0))
+ms = pd.read_csv(RES / "checks_multistart.csv")
+mac("nStarts", str(ms.start.nunique()))
+mac("multistartSpread", f"{(ms.groupby('register').J_cf.max() - ms.groupby('register').J_cf.min()).max():.2f}")
+orr = pd.read_csv(RES / "checks_opt_reserve.csv")
+mac("optReserveErrHu", pct(orr[orr.register == "highunc"].err.iloc[0], 0, True))
+mac("optReserveErrBase", pct(orr[orr.register == "baseline"].err.iloc[0], 1, True))
+lg = pd.read_csv(DATA / "risk_register_large.csv")
+mac("largeRatioMin", f"{(lg.P90/lg.P10).min():.1f}")
+mac("largeRatioMax", f"{(lg.P90/lg.P10).max():.1f}")
 
 (GEN / "numbers.tex").write_text(
     "% Generated by analysis/make_outputs.py -- do not edit by hand\n"

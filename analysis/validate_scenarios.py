@@ -8,7 +8,8 @@ import numpy as np
 import pandas as pd
 
 from cfmodel import (aggregate, cf_reserve, normal_reserve, simulate,
-                     quantile_ci, lognormal_params)
+                     quantile_ci, lognormal_params, np2_reserve,
+                     tgamma_reserve)
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data"
@@ -63,6 +64,8 @@ def main():
             r_mc = q_mc - mean
             r_cf = float(cf_reserve(a, p, mu, sigma, s))
             r_n = float(normal_reserve(a, p, mu, sigma, s))
+            r_np2 = float(np2_reserve(a, p, mu, sigma, s))
+            r_tg = float(tgamma_reserve(a, p, mu, sigma, s))
             cov_cf = np.searchsorted(x, mean + r_cf, side="right") / N_SIMS
             cov_n = np.searchsorted(x, mean + r_n, side="right") / N_SIMS
             rows.append(dict(
@@ -76,6 +79,8 @@ def main():
                 err_cf_q=(mean + r_cf - q_mc) / abs(q_mc),
                 err_cf_r=(r_cf - r_mc) / r_mc,
                 err_n_r=(r_n - r_mc) / r_mc,
+                err_np2_r=(r_np2 - r_mc) / r_mc,
+                err_tg_r=(r_tg - r_mc) / r_mc,
                 ci_half_r=(hi - lo) / 2 / r_mc,
                 cov_cf=cov_cf, cov_norm=cov_n,
             ))

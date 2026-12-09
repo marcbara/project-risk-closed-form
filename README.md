@@ -27,8 +27,9 @@ The method assumes independent risks and additive impacts. Log-normal impacts do
 | `data/` | The six reference risk registers (CSV) |
 | `analysis/cfmodel.py` | Cumulants, Cornish–Fisher reserve, Monte Carlo reference, complex-step gradients |
 | `analysis/validate_scenarios.py` | Reference registers: reserve error, coverage, confidence intervals, normal benchmark, timing |
-| `analysis/random_registers.py` | 960 randomized registers in 24 design families |
+| `analysis/random_registers.py` | 960 randomized registers in 24 design families, and 240 hold-out registers (`--holdout`); CF, translated gamma, NP2 and normal |
 | `analysis/optimize_mitigation.py` | Mitigation-budget allocation: CF, normal and SAA, each evaluated by independent simulation |
+| `analysis/checks.py` | Sensitivity check against simulation, multi-start optimization, reserve-scale error |
 | `analysis/make_outputs.py` | Writes every number and table body used in the paper (`analysis/generated/`) |
 | `analysis/results/` | Stored outputs of the three experiments |
 | `src/`, `results/`, `paper/` | First version of the study, kept for provenance; its code used the same (correct) cumulant formulas |
@@ -39,6 +40,8 @@ The method assumes independent risks and additive impacts. Log-normal impacts do
 pip install -r requirements.txt
 python analysis/validate_scenarios.py     # ~15 s
 python analysis/random_registers.py       # ~2 min on 6 cores
+python analysis/random_registers.py --holdout
+python analysis/checks.py                 # ~30 s
 python analysis/optimize_mitigation.py    # ~30 s
 python analysis/make_outputs.py           # numbers.tex and table bodies
 ```
