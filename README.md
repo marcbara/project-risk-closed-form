@@ -5,7 +5,7 @@ Code and data for the paper:
 > **Closed-Form Contingency Reserves: Enabling Optimization-Based Project Risk Management**
 > Marc Bara (Universitat Oberta de Catalunya). Revised version under review at *Operations Research Forum*.
 
-The tagged release `v2.1-orf-revision` is the exact code, data and outputs behind the revised manuscript.
+The tagged release `v2.2-orf-revision` is the exact code, data and outputs behind the revised manuscript.
 
 ## What the method does
 
