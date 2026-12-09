@@ -14,7 +14,7 @@ In a project risk register, each risk has an occurrence probability and an impac
 The reserve was checked against Monte Carlo simulation on 6 reference registers and 960 random registers, at P80–P99 (see the paper, Section 6):
 
 - **γ2 ≤ 2** (aggregate excess kurtosis): the 90th percentile of the absolute reserve error was at most 7.0% at every level. At P99 it was much smaller than that of the normal approximation (6.0% vs 20.0%).
-- **γ2 above about 4**: the error grows quickly. This happens with very wide impact ranges (q90/q10 ≥ 6) or a dominant risk. Use simulation there.
+- **γ2 above 2**: the error grows quickly. This happens with very wide impact ranges (q90/q10 ≥ 6). Between 2 and 4, the translated gamma computed from the same cumulants is a more robust quick estimate, but check by simulation; above 4, use simulation.
 
 γ2 is computed together with the reserve, so this check costs nothing.
 
