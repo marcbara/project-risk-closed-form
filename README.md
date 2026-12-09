@@ -9,13 +9,13 @@ The tagged release `v2.1-orf-revision` is the exact code, data and outputs behin
 
 ## What the method does
 
-In a project risk register, each risk has an occurrence probability and an impact range, given as the P10 and P90 of the impact if the risk occurs. With independent risks and additive impacts, the aggregate impact is a sum of independent Bernoulli × log-normal terms. Its first four cumulants are exact sums over the risks. A Cornish–Fisher expansion then gives an explicit contingency reserve, `CR_alpha = q_alpha − E[X] ≈ sd(X) · z_CF(alpha, γ1, γ2)`, at any confidence level, along with exact derivatives of that approximation.
+In a project risk register, each risk has an occurrence probability and an impact range, given as the P10 and P90 of the impact if the risk occurs. With independent risks and additive impacts, the aggregate impact is a sum of independent Bernoulli × log-normal terms. Its first four cumulants are exact sums over the risks. A Cornish–Fisher expansion then gives an explicit contingency reserve, `CR_alpha = q_alpha ≈ E[X] + sd(X) · z_CF(alpha, γ1, γ2)`, at any confidence level, along with exact derivatives of that approximation.
 
 ## When it is accurate
 
 The reserve was checked against Monte Carlo simulation on 6 reference registers, 960 random registers, 240 registers from a separate hold-out design and 240 sparse registers, at P80–P99, and compared with the normal, Normal Power (three-cumulant) and translated-gamma approximations (see the paper, Section 6):
 
-- **Screen** (Algorithm 1): γ2 ≤ 2 (aggregate excess kurtosis), no risk with more than half of the variance, and probability that no risk occurs ≤ 5%. For registers that pass it, the 90th percentile of the absolute reserve error was at most 5.8% (main design) and 7.2% (hold-out) at every level, and at P99 much smaller than that of the normal approximation (about 6–7% vs 16–17%).
+- **Screen** (Algorithm 1): γ2 ≤ 2 (aggregate excess kurtosis), no risk with more than half of the variance, and probability that no risk occurs ≤ 5%. For registers that pass it, the 90th percentile of the absolute reserve error (relative to the margin q_alpha − E[X], where all the approximation lies) was at most 5.8% (main design) and 7.2% (hold-out) at every level, and at P99 much smaller than that of the normal approximation (about 6–7% vs 16–17%).
 - **γ2 above 2**: the error grows quickly. This happens with very wide impact ranges (q90/q10 ≥ 6). Between 2 and 4, the translated gamma computed from the same cumulants is a more robust quick estimate, but check by simulation; above 4, use simulation.
 
 All three diagnostics are computed together with the reserve, so the screen costs nothing.
@@ -69,7 +69,8 @@ s   = np.array([1.0, 1.0, -1.0])              # +1 threat, -1 opportunity
 
 mu, sigma = lognormal_params(q10, q90)
 mean, sd, g1, g2 = aggregate(p, mu, sigma, s)
-reserve = cf_reserve(0.90, p, mu, sigma, s)    # P90 reserve above E[X]
+margin  = cf_reserve(0.90, p, mu, sigma, s)    # q_0.90 - E[X]
+reserve = mean + margin                        # P90 contingency reserve
 print(mean, reserve, g2)                       # check the screen (g2 <= 2, etc.) before relying on it
 ```
 

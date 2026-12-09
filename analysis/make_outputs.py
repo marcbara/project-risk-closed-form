@@ -51,7 +51,7 @@ for k in order:
     rows1.append(
         f"{names[k]} & {int(s90.n)} & {int(s90.n_threats)}/{int(s90.n_opps)} & "
         f"{s90.g1:.2f} & {s90.g2:.2f} & {100*s90.max_var_share:.0f} & "
-        f"{thou(s90["mean"])} & {thou(s90.r_mc)} \\\\")
+        f"{thou(s90["mean"])} & {thou(s90["mean"] + s90.r_mc)} & {thou(s90.r_mc)} \\\\")
 (GEN / "tab_scenarios.tex").write_text("\n".join(rows1) + "\n")
 for part, alist in [("a", [0.80, 0.90]), ("b", [0.95, 0.99])]:
     rows2 = []
@@ -250,11 +250,18 @@ df = pd.read_csv(DATA / "risk_register_baseline.csv")
 p = df.Probability.to_numpy(float)
 mu, sg = lognormal_params(df.P10, df.P90)
 s = np.where(df.Type.str.lower() == "threat", 1.0, -1.0)
-g = complex_step_grad(lambda pp: cf_reserve(0.90, pp, mu, sg, s), p)
-cr = float(cf_reserve(0.90, p, mu, sg, s))
+# CR = q_alpha = E[X] + margin; dE[X]/dp_i = S_i E[D_i] (exact)
+ed = np.exp(mu + sg**2 / 2)
+gm = complex_step_grad(lambda pp: cf_reserve(0.90, pp, mu, sg, s), p)   # margin
+g = gm + s * ed                                                        # reserve
+mean0 = float((s * p * ed).sum())
+marg = float(cf_reserve(0.90, p, mu, sg, s))
+cr = mean0 + marg
 el = g * p / cr
-top = np.argsort(-np.abs(el))[:3]
+top = np.argsort(-np.abs(g))[:3]
 mac("crBase", thou(cr))
+mac("marginBase", thou(marg))
+mac("meanBase", thou(mean0))
 for rank, i in enumerate(top, 1):
     w = ["One", "Two", "Three"][rank - 1]
     mac(f"sensRisk{w}", df.Name[i])
@@ -262,12 +269,19 @@ for rank, i in enumerate(top, 1):
     mac(f"sensDeriv{w}", thou(g[i] / 100))          # reserve change per +0.01 in p_i
     mac(f"sensElast{w}", f"{el[i]:.3f}")
 mac("sensSumElastPos", f"{el[s > 0].sum():.2f}")
-mac("sensDerivOneFinite", thou(float(cf_reserve(0.90, p + 0.01 * (np.arange(len(p)) == top[0]), mu, sg, s)) - cr))
+e1 = 0.01 * (np.arange(len(p)) == top[0])
+mac("sensDerivOneFinite", thou(float((s * (p + e1) * ed).sum() + cf_reserve(0.90, p + e1, mu, sg, s)) - cr))
 
 # ---------------------------------------------------------- additional checks
-ck = pd.read_csv(RES / "checks_sens.csv")
-mac("sensMCDerivOne", thou(ck.dCR_dp_mc.iloc[0] / 100))
+ck = pd.read_csv(RES / "checks_sens.csv").set_index("risk")
+idx = {r: i for i, r in enumerate(df.ID)}
+ck["exact_mean"] = [s[idx[r]] * ed[idx[r]] for r in ck.index]
+mac("sensMCRisk", df.Name[idx[ck.index[0]]])
+mac("sensMCDerivMarginCF", thou(ck.dCR_dp_cf.iloc[0] / 100))
+mac("sensMCDerivMarginMC", thou(ck.dCR_dp_mc.iloc[0] / 100))
 mac("sensMaxRelDiff", pct((ck.dCR_dp_cf / ck.dCR_dp_mc - 1).abs().max(), 0))
+mac("sensMaxRelDiffReserve", pct(((ck.dCR_dp_cf + ck.exact_mean) / (ck.dCR_dp_mc + ck.exact_mean) - 1).abs().max(), 1))
+mac("topIsCheck", "yes" if df.ID[top[0]] == ck.index[0] else "no")
 ms = pd.read_csv(RES / "checks_multistart.csv")
 mac("nStarts", str(ms.start.nunique()))
 mac("multistartSpread", f"{(ms.groupby('register').J_cf.max() - ms.groupby('register').J_cf.min()).max():.2f}")

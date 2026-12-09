@@ -61,6 +61,8 @@ def z_cf(alpha, g1, g2):
 
 
 def cf_reserve(alpha, p, mu, sigma, s):
+    """Cornish-Fisher margin M_alpha = q_alpha - E[X] (the approximated part).
+    The contingency reserve is CR_alpha = q_alpha = E[X] + M_alpha."""
     mean, sd, g1, g2 = aggregate(p, mu, sigma, s)
     return sd * z_cf(alpha, g1, g2)
 
