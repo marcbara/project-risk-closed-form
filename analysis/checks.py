@@ -91,7 +91,39 @@ def opt_reserve():
     print(pd.DataFrame(rows))
 
 
+def grad_timing():
+    """Time the reserve and its full gradient (all 3n register entries,
+    complex-step, one reserve evaluation per entry) for the baseline."""
+    import time
+    df = pd.read_csv(DATA / "risk_register_baseline.csv")
+    s = np.where(df.Type.str.lower() == "threat", 1.0, -1.0)
+    n = len(df)
+    theta = np.concatenate([df.Probability, df.P10, df.P90]).astype(float)
+
+    def cr(th):
+        p, q10, q90 = th[:n], th[n:2 * n], th[2 * n:]
+        mu = 0.5 * (np.log(q10) + np.log(q90))
+        sg = (np.log(q90) - np.log(q10)) / (2 * 1.2815515655446004)
+        return cf_reserve(0.90, p, mu, sg, s)
+
+    def best(f, reps=200):
+        ts = []
+        for _ in range(reps):
+            t0 = time.perf_counter(); f(); ts.append(time.perf_counter() - t0)
+        return float(np.median(ts))
+    t_val = best(lambda: cr(theta))
+    t_grad = best(lambda: complex_step_grad(cr, theta), reps=50)
+    pd.DataFrame([dict(n_params=3 * n, t_value_s=t_val, t_grad_s=t_grad)]).to_csv(
+        RES / "checks_gradtime.csv", index=False)
+    print("value", t_val, "grad", t_grad)
+
+
 if __name__ == "__main__":
+    import sys
+    if "--gradtime" in sys.argv:
+        grad_timing()
+        raise SystemExit
+    grad_timing()
     sensitivities()
     multistart()
     opt_reserve()

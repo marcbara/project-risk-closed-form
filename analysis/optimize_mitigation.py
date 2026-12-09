@@ -1,4 +1,4 @@
-"""Mitigation-budget allocation example (reviewer 2, comment 3).
+"""Mitigation-budget allocation example (first problem, Section 7).
 
 Decision: spend x_i >= 0 on threat i, which lowers its probability to
 p_i(x_i) = p_i0 * exp(-x_i / c_i). Objective: the alpha-confidence total

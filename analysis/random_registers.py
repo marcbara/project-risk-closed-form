@@ -3,9 +3,12 @@ error of CF, NP2 (three-cumulant), translated gamma and normal approximation
 at four confidence levels.
   python random_registers.py            -> results/random_registers.csv
   python random_registers.py --holdout  -> results/random_registers_holdout.csv
+  python random_registers.py --sparse   -> results/random_registers_sparse.csv
 The hold-out design differs from the main one (wider probabilities, more
 opportunities, impact sizes over three orders of magnitude) and is used only
-to check the accuracy thresholds derived from the main design."""
+to check the accuracy thresholds derived from the main design. The sparse
+design (few risks, low probabilities, many opportunities) stresses the case
+in which the aggregate has a large probability mass at zero."""
 import sys
 import itertools
 import os
@@ -31,6 +34,10 @@ HOLDOUT = "--holdout" in sys.argv
 HO_SIZES = [10, 20, 50, 100]
 HO_REPS = 60
 HO_SEED = 31337
+SPARSE = "--sparse" in sys.argv
+SP_SIZES = [3, 5, 8, 12]
+SP_REPS = 60
+SP_SEED = 4711
 
 
 def make_register(rng, n, unc, dominant):
@@ -64,9 +71,21 @@ def make_holdout_register(rng, n):
     return p, median / np.sqrt(ratio), median * np.sqrt(ratio), s
 
 
+def make_sparse_register(rng, n):
+    n_opp = int(round(0.4 * n))
+    s = np.array([1.0] * (n - n_opp) + [-1.0] * n_opp)
+    p = rng.uniform(0.05, 0.30, n)
+    median = np.exp(rng.uniform(np.log(5_000), np.log(100_000), n))
+    ratio = rng.uniform(2.5, 4.0, n)
+    return p, median / np.sqrt(ratio), median * np.sqrt(ratio), s
+
+
 def run_one(args):
     fam_id, rep, n, unc, dominant = args
-    if unc == "holdout":
+    if unc == "sparse":
+        rng = np.random.default_rng([SP_SEED, fam_id, rep])
+        p, q10, q90, s = make_sparse_register(rng, n)
+    elif unc == "holdout":
         rng = np.random.default_rng([HO_SEED, fam_id, rep])
         p, q10, q90, s = make_holdout_register(rng, n)
     else:
@@ -77,6 +96,9 @@ def run_one(args):
     _, v, _, _ = risk_cumulants(p, mu, sigma, s)
     x = simulate(p, mu, sigma, s, N_SIMS, rng)
     x.sort()
+    atom0 = float(np.prod(1 - p))              # P(no risk occurs) = P(X = 0) mass
+    no_threat = float(np.prod(1 - p[s > 0]))   # lower bound of P(X <= 0)
+    p_le0 = np.searchsorted(x, 0.0, side="right") / N_SIMS
     rows = []
     for a in ALPHAS:
         idx = int(np.ceil(a * N_SIMS)) - 1
@@ -97,13 +119,21 @@ def run_one(args):
             err_cf=(r_cf - r_mc) / r_mc, err_norm=(r_n - r_mc) / r_mc,
             ci_half=(hi - lo) / 2 / r_mc,
             cov_cf=np.searchsorted(x, mean + r_cf, side="right") / N_SIMS,
+            cov_tg=np.searchsorted(x, mean + r_tg, side="right") / N_SIMS,
+            sd=float(sd), err_cf_sd=(r_cf - r_mc) / float(sd),
+            err_tg_sd=(r_tg - r_mc) / float(sd), err_norm_sd=(r_n - r_mc) / float(sd),
+            atom0=atom0, no_threat=no_threat, p_le0=p_le0,
         ))
     return rows
 
 
 def main():
     jobs = []
-    if HOLDOUT:
+    if SPARSE:
+        for fam_id, n in enumerate(SP_SIZES):
+            for rep in range(SP_REPS):
+                jobs.append((fam_id, rep, n, "sparse", False))
+    elif HOLDOUT:
         for fam_id, n in enumerate(HO_SIZES):
             for rep in range(HO_REPS):
                 jobs.append((fam_id, rep, n, "holdout", False))
@@ -117,7 +147,8 @@ def main():
         for r in ex.map(run_one, jobs, chunksize=4):
             rows.extend(r)
     df = pd.DataFrame(rows)
-    name = "random_registers_holdout.csv" if HOLDOUT else "random_registers.csv"
+    name = ("random_registers_sparse.csv" if SPARSE else
+            "random_registers_holdout.csv" if HOLDOUT else "random_registers.csv")
     df.to_csv(OUT / name, index=False)
     print(len(df) // len(ALPHAS), "registers")
 

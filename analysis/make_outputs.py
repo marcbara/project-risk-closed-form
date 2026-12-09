@@ -34,7 +34,8 @@ def pct(x, d=1, sign=False):
 
 
 def thou(x):
-    return f"{x:,.0f}"
+    s = f"{x:,.0f}"
+    return "\\ensuremath{-}" + s[1:] if s.startswith("-") else s
 
 
 # --------------------------------------------------------------- scenarios
@@ -260,9 +261,10 @@ for rank, i in enumerate(top, 1):
     mac(f"sensRiskId{w}", df.ID[i])
     mac(f"sensDeriv{w}", thou(g[i] / 100))          # reserve change per +0.01 in p_i
     mac(f"sensElast{w}", f"{el[i]:.3f}")
-mac("sensSumElastPos", f"{el[el > 0].sum():.2f}")
+mac("sensSumElastPos", f"{el[s > 0].sum():.2f}")
+mac("sensDerivOneFinite", thou(float(cf_reserve(0.90, p + 0.01 * (np.arange(len(p)) == top[0]), mu, sg, s)) - cr))
 
-# ---------------------------------------------------------- review checks
+# ---------------------------------------------------------- additional checks
 ck = pd.read_csv(RES / "checks_sens.csv")
 mac("sensMCDerivOne", thou(ck.dCR_dp_mc.iloc[0] / 100))
 mac("sensMaxRelDiff", pct((ck.dCR_dp_cf / ck.dCR_dp_mc - 1).abs().max(), 0))
@@ -275,6 +277,113 @@ mac("optReserveErrBase", pct(orr[orr.register == "baseline"].err.iloc[0], 1, Tru
 lg = pd.read_csv(DATA / "risk_register_large.csv")
 mac("largeRatioMin", f"{(lg.P90/lg.P10).min():.1f}")
 mac("largeRatioMax", f"{(lg.P90/lg.P10).max():.1f}")
+
+
+# ---------------------------------------------------------- screen (Alg. 1)
+ATOM_MAX = 0.05
+def screen(d):
+    return d[(d.g2 <= 2) & (d.max_var_share <= 0.5) & (d.atom0 <= ATOM_MAX)]
+
+rows5 = []
+for tag, f, lab in [("Main", "random_registers.csv", "Main design"),
+                    ("Hold", "random_registers_holdout.csv", "Hold-out design")]:
+    d = pd.read_csv(RES / f)
+    sc = screen(d)
+    mac(f"nPass{tag}", str(len(sc) // 4))
+    mac(f"nAll{tag}", str(len(d) // 4))
+    first = True
+    for a in [0.80, 0.90, 0.95, 0.99]:
+        sa = sc[np.isclose(sc.alpha, a)]
+        e = sa.err_cf
+        lead = f"{lab} ({len(sa)})" if first else ""
+        first = False
+        rows5.append(f"{lead} & P{int(round(100*a))} & {100*e.abs().quantile(.9):.1f} & {100*e.abs().max():.1f} & "
+                     f"{100*(e.abs() > .05).mean():.0f} & {100*(e.abs() > .10).mean():.0f} & {100*(e > 0).mean():.0f} & "
+                     f"{100*sa.cov_cf.min():.1f} & {100*sa.err_tg.abs().quantile(.9):.1f} & {100*sa.err_norm.abs().quantile(.9):.1f} \\\\")
+        at = {0.80: "Eighty", 0.90: "Ninety", 0.95: "NinetyFive", 0.99: "NinetyNine"}[a]
+        mac(f"scr{tag}CovMin{at}", f"{100*sa.cov_cf.min():.1f}")
+        mac(f"scr{tag}Over{at}", f"{100*(e > 0).mean():.0f}")
+    mac(f"scr{tag}PNinetyMax", pct(sc.groupby("alpha").err_cf.apply(lambda x: x.abs().quantile(.9)).max(), 1))
+    mac(f"scr{tag}AbsMax", pct(sc.err_cf.abs().max(), 1))
+    mac(f"scr{tag}GtTenMax", f"{100*sc.groupby('alpha').err_cf.apply(lambda x: (x.abs() > .10).mean()).max():.0f}")
+    if tag == "Main":
+        rows5.append("\\midrule")
+(GEN / "tab_screen.tex").write_text("\n".join(rows5) + "\n")
+_all = pd.concat([screen(pd.read_csv(RES / "random_registers.csv")),
+                  screen(pd.read_csv(RES / "random_registers_holdout.csv"))])
+mac("scrAllAbsMax", pct(_all.err_cf.abs().max(), 1))
+mac("scrAllCovMinEighty", f"{100*_all[np.isclose(_all.alpha,.8)].cov_cf.min():.1f}")
+mac("scrAllCovMinNinety", f"{100*_all[np.isclose(_all.alpha,.9)].cov_cf.min():.1f}")
+
+sp = pd.read_csv(RES / "random_registers_sparse.csv")
+mac("nSparse", str(len(sp) // 4))
+mac("nSparseAtomFlag", str((sp.atom0 > ATOM_MAX).sum() // 4))
+spg = sp[(sp.g2 <= 2) & (sp.max_var_share <= 0.5)]
+mac("nSparsePassNoAtom", str(len(spg) // 4))
+mac("nSparsePassNoAtomFlagged", str((spg.atom0 > ATOM_MAX).sum() // 4))
+mac("pNinetySparseNoAtomMax", pct(spg.groupby("alpha").err_cf.apply(lambda x: x.abs().quantile(.9)).max(), 1))
+mac("shareSparseQuantileAtZero", f"{100*(sp[np.isclose(sp.alpha,.8)].p_le0 >= .8).mean():.0f}")
+rm = pd.read_csv(RES / "random_registers.csv")
+mac("nMainAtomFlag", str((rm.atom0 > ATOM_MAX).sum() // 4))
+mac("atomMaxRef", f"{max(np.prod(1 - pd.read_csv(DATA / f).Probability.to_numpy()) for f in ['risk_register_baseline.csv','risk_register_small.csv','risk_register_large.csv','risk_register_heterogeneous.csv','risk_register_balanced.csv','risk_register_high_uncertainty.csv']):.3f}")
+
+# ---------------------------------------------------------- gradient timing
+gt = pd.read_csv(RES / "checks_gradtime.csv").iloc[0]
+mac("gradParams", str(int(gt.n_params)))
+mac("gradTimeMs", f"{1000*gt.t_grad_s:.1f}")
+
+# ---------------------------------------------------------- optimization extras
+pr = pd.read_csv(RES / "opt_paired.csv")
+for reg, tag in [("baseline", "Base"), ("highunc", "Hu")]:
+    for m, mt in [("Normal", "N"), ("SAA-20k", "SAAtw"), ("SAA-100k", "SAAh")]:
+        r = pr[(pr.register == reg) & (pr.method == m)].iloc[0]
+        mac(f"pd{mt}{tag}", thou(r["diff"]))
+        mac(f"pd{mt}{tag}Lo", thou(r.lo))
+        mac(f"pd{mt}{tag}Hi", thou(r.hi))
+op = pd.read_csv(RES / "optimization.csv")
+for reg, tag in [("baseline", "Base"), ("highunc", "Hu")]:
+    mac(f"spendSAAtw{tag}", thou(op[(op.register == reg) & (op.method == "SAA-20k")].spend.iloc[0]))
+ss = pd.read_csv(RES / "opt_saa_seeds.csv")
+for reg, tag in [("baseline", "Base"), ("highunc", "Hu")]:
+    q = ss[ss.register == reg]
+    mac(f"seedsMin{tag}", thou(q["diff"].min()))
+    mac(f"seedsMax{tag}", thou(q["diff"].max()))
+    mac(f"seedsAllWorse{tag}", "all" if (q.lo > 0).all() else "not all")
+mac("nSeeds", str(ss.seed.nunique()))
+
+so = pd.read_csv(RES / "opt_spread.csv")
+sv = pd.read_csv(RES / "opt_spread_saa.csv")
+rows6 = []
+for reg, lab, tag in [("baseline", "Baseline", "Base"), ("highunc", "High unc.", "Hu")]:
+    for a, at in [(0.90, "Ninety"), (0.99, "NinetyNine")]:
+        q = so[(so.register == reg) & np.isclose(so.alpha, a)]
+        cf = q[q.method == "CF"].iloc[0]
+        nm = q[q.method == "Normal"].iloc[0]
+        dd = q[q.method == "Normal-CF"].iloc[0]
+        s4 = sv[(sv.register == reg) & np.isclose(sv.alpha, a)].set_index("start")
+        best_saa = s4.diff_vs_cf.min()
+        rows6.append(f"{lab} & P{int(round(100*a))} & {thou(cf.spend_spread)} & {thou(nm.spend_spread)} & "
+                     f"{100*dd.dist:.0f} & {thou(dd['diff'])} & [{thou(dd.lo)}; {thou(dd.hi)}] & "
+                     f"{thou(s4.loc['zero','diff_vs_cf'])} & {thou(s4.loc['from CF','diff_vs_cf'])} \\\\")
+        mac(f"spSpreadCF{tag}{at}", thou(cf.spend_spread))
+        mac(f"spSpreadN{tag}{at}", thou(nm.spend_spread))
+        mac(f"spDiff{tag}{at}", thou(dd["diff"]))
+        mac(f"spDiff{tag}{at}Lo", thou(dd.lo))
+        mac(f"spDiff{tag}{at}Hi", thou(dd.hi))
+        mac(f"spDist{tag}{at}", f"{100*dd.dist:.0f}")
+        mac(f"spErr{tag}{at}", pct(abs(cf.J_approx - cf.J_mc) / cf.J_mc, 1))
+        mac(f"spSAAzero{tag}{at}", thou(s4.loc["zero", "diff_vs_cf"]))
+        mac(f"spSAAfromCF{tag}{at}", thou(s4.loc["from CF", "diff_vs_cf"]))
+        mac(f"spSAAfromCF{tag}{at}Lo", thou(s4.loc["from CF", "lo"]))
+        mac(f"spSAAfromCF{tag}{at}Hi", thou(s4.loc["from CF", "hi"]))
+        mac(f"spSAAfromN{tag}{at}", thou(s4.loc["from Normal", "diff_vs_cf"]))
+        mac(f"spSAAfromCF{tag}{at}Abs", thou(abs(s4.loc["from CF", "diff_vs_cf"])))
+        mac(f"spSAAfromCF{tag}{at}AbsLo", thou(abs(s4.loc["from CF", "hi"])))
+        mac(f"spSAAfromCF{tag}{at}AbsHi", thou(abs(s4.loc["from CF", "lo"])))
+        mac(f"spSAAfromCF{tag}{at}Pct", pct(abs(s4.loc["from CF", "diff_vs_cf"]) / s4.loc["from CF", "J_mc_cf"], 2))
+mac("spSAAminAll", thou(sv.diff_vs_cf.min()))
+mac("spSAAminAllLo", thou(sv.loc[sv.diff_vs_cf.idxmin(), "lo"]))
+(GEN / "tab_opt_spread.tex").write_text("\n".join(r.replace("& -", "& $-$").replace("[-", "[$-$") for r in rows6) + "\n")
 
 (GEN / "numbers.tex").write_text(
     "% Generated by analysis/make_outputs.py -- do not edit by hand\n"

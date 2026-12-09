@@ -5,7 +5,7 @@ Code and data for the paper:
 > **Closed-Form Contingency Reserves: Enabling Optimization-Based Project Risk Management**
 > Marc Bara (Universitat Oberta de Catalunya). Revised version under review at *Operations Research Forum*.
 
-The tagged release `v2.0-orf-revision` is the exact code, data and outputs behind the revised manuscript.
+The tagged release `v2.1-orf-revision` is the exact code, data and outputs behind the revised manuscript.
 
 ## What the method does
 
@@ -13,12 +13,12 @@ In a project risk register, each risk has an occurrence probability and an impac
 
 ## When it is accurate
 
-The reserve was checked against Monte Carlo simulation on 6 reference registers, 960 random registers and 240 registers from a separate hold-out design, at P80–P99, and compared with the normal, Normal Power (three-cumulant) and translated-gamma approximations (see the paper, Section 6):
+The reserve was checked against Monte Carlo simulation on 6 reference registers, 960 random registers, 240 registers from a separate hold-out design and 240 sparse registers, at P80–P99, and compared with the normal, Normal Power (three-cumulant) and translated-gamma approximations (see the paper, Section 6):
 
-- **γ2 ≤ 2** (aggregate excess kurtosis): the 90th percentile of the absolute reserve error was at most 7.0% at every level. At P99 it was much smaller than that of the normal approximation (6.0% vs 20.0%).
+- **Screen** (Algorithm 1): γ2 ≤ 2 (aggregate excess kurtosis), no risk with more than half of the variance, and probability that no risk occurs ≤ 5%. For registers that pass it, the 90th percentile of the absolute reserve error was at most 5.8% (main design) and 7.2% (hold-out) at every level, and at P99 much smaller than that of the normal approximation (about 6–7% vs 16–17%).
 - **γ2 above 2**: the error grows quickly. This happens with very wide impact ranges (q90/q10 ≥ 6). Between 2 and 4, the translated gamma computed from the same cumulants is a more robust quick estimate, but check by simulation; above 4, use simulation.
 
-γ2 is computed together with the reserve, so this check costs nothing.
+All three diagnostics are computed together with the reserve, so the screen costs nothing.
 
 The method assumes independent risks and additive impacts. Log-normal impacts do not represent power-law tails.
 
@@ -29,9 +29,10 @@ The method assumes independent risks and additive impacts. Log-normal impacts do
 | `data/` | The six reference risk registers (CSV) |
 | `analysis/cfmodel.py` | Cumulants, Cornish–Fisher reserve, Monte Carlo reference, complex-step gradients |
 | `analysis/validate_scenarios.py` | Reference registers: reserve error, coverage, confidence intervals, normal benchmark, timing |
-| `analysis/random_registers.py` | 960 randomized registers in 24 design families, and 240 hold-out registers (`--holdout`); CF, translated gamma, NP2 and normal |
+| `analysis/random_registers.py` | 960 randomized registers in 24 design families, 240 hold-out registers (`--holdout`) and 240 sparse registers (`--sparse`); CF, translated gamma, NP2 and normal |
 | `analysis/optimize_mitigation.py` | Mitigation-budget allocation: CF, normal and SAA, each evaluated by independent simulation |
-| `analysis/checks.py` | Sensitivity check against simulation, multi-start optimization, reserve-scale error |
+| `analysis/checks.py` | Gradient timing, sensitivity check against simulation, multi-start optimization, reserve-scale error |
+| `analysis/opt_extra.py` | Paired comparison of plans on common draws, SAA training seeds, and the second problem (probability or spread reduction) with SAA refinement |
 | `analysis/make_outputs.py` | Writes every number and table body used in the paper (`analysis/generated/`) |
 | `analysis/results/` | Stored outputs of all experiments |
 | `src/`, `results/`, `paper/` | First submitted version of the study, kept for provenance only. Its code used the same (correct) cumulant formulas, but its typeset formulas for the excess kurtosis and the Cornish–Fisher coefficients contain errors corrected in the revision |
@@ -44,14 +45,16 @@ pip install -r requirements.txt
 python analysis/validate_scenarios.py     # ~15 s
 python analysis/random_registers.py       # ~2 min on 6 cores
 python analysis/random_registers.py --holdout
+python analysis/random_registers.py --sparse
 python analysis/optimize_mitigation.py    # ~30 s
 python analysis/checks.py                 # ~30 s (reads the optimization results)
+python analysis/opt_extra.py              # ~10 min (paired comparisons, SAA seeds, second problem)
 python analysis/make_outputs.py           # numbers.tex and table bodies
 ```
 
 All random numbers come from NumPy's PCG64 generator, with seeds fixed in the scripts. With the pinned versions in `requirements.txt` (Python 3.13, NumPy 2.5.5, SciPy 1.18.1, pandas 3.1.2), a rerun from a fresh clone reproduces the stored CSV files and every number in `analysis/generated/` exactly, except for the run times (`timing.csv` and the timing macros). Every number and table in the paper is read from `analysis/generated/`.
 
-Total run time is about 5 minutes on a 6-core machine.
+Total run time is about 15 minutes on a 6-core machine.
 
 ## Minimal use
 
@@ -67,7 +70,7 @@ s   = np.array([1.0, 1.0, -1.0])              # +1 threat, -1 opportunity
 mu, sigma = lognormal_params(q10, q90)
 mean, sd, g1, g2 = aggregate(p, mu, sigma, s)
 reserve = cf_reserve(0.90, p, mu, sigma, s)    # P90 reserve above E[X]
-print(mean, reserve, g2)                       # check g2 <= 2 before relying on it
+print(mean, reserve, g2)                       # check the screen (g2 <= 2, etc.) before relying on it
 ```
 
 ## Citation
