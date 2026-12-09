@@ -1,0 +1,20 @@
+ID,Name,Risk,Cost,ProbInterval,CostImpact
+A1,Flexibility in contract,R1,95000,3,M
+A2,Allocating more resources for compensating delay,R1,175000,6,M
+A3,Having a system based on historical data in place to validate the allocated time to the project,R1,85000,4,M
+A4,Investigating the validity of land ownership documents,R2,7000,1,M
+A5,Satisfying the opponents,R2,20000,3,L
+A6,Increasing interaction with public service organizations,R3,15000,1,M
+A7,Diversification on the providers,R3,23000,2,M
+A8,Employ skillful and experienced staff,R4,17000,2,H
+A9,Training of the staff,R4,11000,2,H
+A10,"Allocation of the experienced staff, more closer to the complexity of the work",R5,64000,3,VH
+A11,Having enough resources to deal with the complexity,R5,68000,6,H
+A12,Getting as much information on the complex part of the project and interdependencies of the phases and activities,R5,53000,3,VH
+A13,Determination of the provision of the design change within the building contract,R6,13000,1,L
+A14,Identification of potential design changes as a risk,R6,8000,2,L
+A15,Having a training system in place to indoctrinate subcontractors in the ways of the company,R8,87000,1,H
+A16,Avoiding the selection of the cheapest subcontractor if there is doubt on the performance track record,R8,95000,1,M
+A17,Accurate initial studies to identify the place of supply materials,R9,25000,1,L
+A18,Supply material on time from other sources,R9,31000,1,L
+A19,Purchasing some of main equipment from local factories,R10,,4,L

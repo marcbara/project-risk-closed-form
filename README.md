@@ -26,13 +26,12 @@ The method assumes independent risks and additive impacts. Log-normal impacts do
 
 | Path | Content |
 |---|---|
-| `data/` | The six reference risk registers (CSV) |
+| `data/` | The six reference risk registers (CSV) and the risk-response case of Shoar & Nazari (2019), transcribed from Tables 2–3 of the source (`case_shoar_nazari_2019_*.csv`) |
 | `analysis/cfmodel.py` | Cumulants, Cornish–Fisher reserve, Monte Carlo reference, complex-step gradients |
 | `analysis/validate_scenarios.py` | Reference registers: reserve error, coverage, confidence intervals, normal benchmark, timing |
 | `analysis/random_registers.py` | 960 randomized registers in 24 design families, 240 hold-out registers (`--holdout`) and 240 sparse registers (`--sparse`); CF, translated gamma, NP2 and normal |
-| `analysis/optimize_mitigation.py` | Mitigation-budget allocation: CF, normal and SAA, each evaluated by independent simulation |
-| `analysis/checks.py` | Gradient timing, sensitivity check against simulation, multi-start optimization, reserve-scale error |
-| `analysis/opt_extra.py` | Paired comparison of plans on common draws, SAA training seeds, and the second problem (probability or spread reduction) with SAA refinement |
+| `analysis/checks.py` | Gradient timing and sensitivity check against simulation |
+| `analysis/opt_case.py` | Risk-response selection on the published case: enumeration with CF, normal and SAA, every feasible set evaluated by independent simulation |
 | `analysis/make_outputs.py` | Writes every number and table body used in the paper (`analysis/generated/`) |
 | `analysis/results/` | Stored outputs of all experiments |
 | `src/`, `results/`, `paper/` | First submitted version of the study, kept for provenance only. Its code used the same (correct) cumulant formulas, but its typeset formulas for the excess kurtosis and the Cornish–Fisher coefficients contain errors corrected in the revision |
@@ -46,9 +45,8 @@ python analysis/validate_scenarios.py     # ~15 s
 python analysis/random_registers.py       # ~2 min on 6 cores
 python analysis/random_registers.py --holdout
 python analysis/random_registers.py --sparse
-python analysis/optimize_mitigation.py    # ~30 s
-python analysis/checks.py                 # ~30 s (reads the optimization results)
-python analysis/opt_extra.py              # ~10 min (paired comparisons, SAA seeds, second problem)
+python analysis/checks.py                 # ~30 s
+python analysis/opt_case.py               # ~4 min (all 4542 feasible response sets, 10^6 draws)
 python analysis/make_outputs.py           # numbers.tex and table bodies
 ```
 

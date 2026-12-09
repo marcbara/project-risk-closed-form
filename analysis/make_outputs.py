@@ -3,7 +3,7 @@ from the persisted results in analysis/results/. Output: analysis/generated/
   numbers.tex   \\newcommand macros
   tab_*.tex     table bodies (rows only)
 Sources: results/scenarios.csv, timing.csv, random_registers.csv,
-optimization.csv, optimization_alloc.csv; sensitivity computed here from
+case_plans.csv, case_summary.csv; sensitivity computed here from
 data/risk_register_baseline.csv (closed form, deterministic)."""
 from pathlib import Path
 
@@ -192,46 +192,6 @@ mac("nLocalNonMonoUpToEight", str(int((~r1[r1.g2 <= 8]["loc"]).sum())))
 mac("shareLocalNonMonoAboveEight", f"{100*(~r1[r1.g2 > 8]['loc']).mean():.0f}")
 mac("nNegKurt", str(int((r1.g2 < 0).sum())))
 
-# ----------------------------------------------------------- optimisation
-op = pd.read_csv(RES / "optimization.csv")
-al = pd.read_csv(RES / "optimization_alloc.csv")
-mnames = {"none": "No mitigation", "CF": "Cornish--Fisher",
-          "Normal": "Normal approx.",
-          "SAA-20k": "SAA, $N=20{,}000$",
-          "SAA-100k": "SAA, $N=100{,}000$"}
-rows4 = []
-for reg, rlab in [("baseline", "Baseline"), ("highunc", "High uncertainty")]:
-    rows4.append(f"\\multicolumn{{7}}{{l}}{{\\emph{{{rlab} register}}}} \\\\")
-    pc = al[al.register == reg].pivot(index="risk", columns="method", values="x")
-    for m in ["none", "CF", "Normal", "SAA-20k", "SAA-100k"]:
-        r = op[(op.register == reg) & (op.method == m)].iloc[0]
-        dist = "---" if m in ("none", "CF") else f"{100*(pc[m]-pc['CF']).abs().sum()/r.budget:.0f}"
-        rt = "---" if m == "none" else f"{r.runtime_s:.2f}"
-        ev = "---" if m == "none" else str(int(r.evaluations))
-        rows4.append(f"\\quad {mnames[m]} & {thou(r.J_cf)} & {thou(r.J_mc)} & "
-                     f"$\\pm${thou((r.J_mc_hi-r.J_mc_lo)/2)} & {dist} & {rt} & {ev} \\\\")
-    rows4.append("\\midrule")
-rows4 = rows4[:-1]
-(GEN / "tab_opt.tex").write_text("\n".join(rows4) + "\n")
-
-def o(reg, m):
-    return op[(op.register == reg) & (op.method == m)].iloc[0]
-
-mac("optBudget", thou(o("baseline", "CF").budget))
-for reg, tag in [("baseline", "Base"), ("highunc", "Hu")]:
-    mac(f"optNone{tag}", thou(o(reg, "none").J_mc))
-    mac(f"optCF{tag}", thou(o(reg, "CF").J_mc))
-    mac(f"optCFcf{tag}", thou(o(reg, "CF").J_cf))
-    mac(f"optSAA{tag}", thou(o(reg, "SAA-100k").J_mc))
-    mac(f"optGainSAA{tag}", thou(o(reg, "SAA-100k").J_mc - o(reg, "CF").J_mc))
-    mac(f"optTimeCF{tag}", f"{o(reg,'CF').runtime_s:.2f}")
-    mac(f"optTimeSAA{tag}", f"{o(reg,'SAA-100k').runtime_s:.1f}")
-    mac(f"optReduction{tag}", thou(o(reg, "none").J_mc - o(reg, "CF").J_mc))
-    mac(f"optObjErr{tag}", pct((o(reg, "CF").J_cf - o(reg, "CF").J_mc) / o(reg, "CF").J_mc, 1, True))
-    pc = al[al.register == reg].pivot(index="risk", columns="method", values="x")
-    mac(f"optDistN{tag}", f"{100*(pc['Normal']-pc['CF']).abs().sum()/40000:.0f}")
-    mac(f"optDistSAA{tag}", f"{100*(pc['SAA-100k']-pc['CF']).abs().sum()/40000:.0f}")
-
 # ------------------------------------------------------ CF coefficients
 rows5 = []
 for a in [0.75, 0.80, 0.85, 0.90, 0.95, 0.99]:
@@ -282,12 +242,6 @@ mac("sensMCDerivMarginMC", thou(ck.dCR_dp_mc.iloc[0] / 100))
 mac("sensMaxRelDiff", pct((ck.dCR_dp_cf / ck.dCR_dp_mc - 1).abs().max(), 0))
 mac("sensMaxRelDiffReserve", pct(((ck.dCR_dp_cf + ck.exact_mean) / (ck.dCR_dp_mc + ck.exact_mean) - 1).abs().max(), 1))
 mac("topIsCheck", "yes" if df.ID[top[0]] == ck.index[0] else "no")
-ms = pd.read_csv(RES / "checks_multistart.csv")
-mac("nStarts", str(ms.start.nunique()))
-mac("multistartSpread", f"{(ms.groupby('register').J_cf.max() - ms.groupby('register').J_cf.min()).max():.2f}")
-orr = pd.read_csv(RES / "checks_opt_reserve.csv")
-mac("optReserveErrHu", pct(orr[orr.register == "highunc"].err.iloc[0], 0, True))
-mac("optReserveErrBase", pct(orr[orr.register == "baseline"].err.iloc[0], 1, True))
 lg = pd.read_csv(DATA / "risk_register_large.csv")
 mac("largeRatioMin", f"{(lg.P90/lg.P10).min():.1f}")
 mac("largeRatioMax", f"{(lg.P90/lg.P10).max():.1f}")
@@ -346,61 +300,81 @@ gt = pd.read_csv(RES / "checks_gradtime.csv").iloc[0]
 mac("gradParams", str(int(gt.n_params)))
 mac("gradTimeMs", f"{1000*gt.t_grad_s:.1f}")
 
-# ---------------------------------------------------------- optimization extras
-pr = pd.read_csv(RES / "opt_paired.csv")
-for reg, tag in [("baseline", "Base"), ("highunc", "Hu")]:
-    for m, mt in [("Normal", "N"), ("SAA-20k", "SAAtw"), ("SAA-100k", "SAAh")]:
-        r = pr[(pr.register == reg) & (pr.method == m)].iloc[0]
-        mac(f"pd{mt}{tag}", thou(r["diff"]))
-        mac(f"pd{mt}{tag}Lo", thou(r.lo))
-        mac(f"pd{mt}{tag}Hi", thou(r.hi))
-op = pd.read_csv(RES / "optimization.csv")
-for reg, tag in [("baseline", "Base"), ("highunc", "Hu")]:
-    mac(f"spendSAAtw{tag}", thou(op[(op.register == reg) & (op.method == "SAA-20k")].spend.iloc[0]))
-ss = pd.read_csv(RES / "opt_saa_seeds.csv")
-for reg, tag in [("baseline", "Base"), ("highunc", "Hu")]:
-    q = ss[ss.register == reg]
-    mac(f"seedsMin{tag}", thou(q["diff"].min()))
-    mac(f"seedsMax{tag}", thou(q["diff"].max()))
-    mac(f"seedsAllWorse{tag}", "all" if (q.lo > 0).all() else "not all")
-mac("nSeeds", str(ss.seed.nunique()))
-
-so = pd.read_csv(RES / "opt_spread.csv")
-sv = pd.read_csv(RES / "opt_spread_saa.csv")
-rows6 = []
-for reg, lab, tag in [("baseline", "Baseline", "Base"), ("highunc", "High unc.", "Hu")]:
-    for a, at in [(0.90, "Ninety"), (0.99, "NinetyNine")]:
-        q = so[(so.register == reg) & np.isclose(so.alpha, a)]
-        cf = q[q.method == "CF"].iloc[0]
-        nm = q[q.method == "Normal"].iloc[0]
-        dd = q[q.method == "Normal-CF"].iloc[0]
-        s4 = sv[(sv.register == reg) & np.isclose(sv.alpha, a)].set_index("start")
-        best_saa = s4.diff_vs_cf.min()
-        rows6.append(f"{lab} & P{int(round(100*a))} & {thou(cf.spend_spread)} & {thou(nm.spend_spread)} & "
-                     f"{100*dd.dist:.0f} & {thou(dd['diff'])} & [{thou(dd.lo)}; {thou(dd.hi)}] & "
-                     f"{thou(s4.loc['zero','diff_vs_cf'])} & {thou(s4.loc['from CF','diff_vs_cf'])} \\\\")
-        mac(f"spSpreadCF{tag}{at}", thou(cf.spend_spread))
-        mac(f"spSpreadN{tag}{at}", thou(nm.spend_spread))
-        mac(f"spDiff{tag}{at}", thou(dd["diff"]))
-        mac(f"spDiff{tag}{at}Lo", thou(dd.lo))
-        mac(f"spDiff{tag}{at}Hi", thou(dd.hi))
-        mac(f"spDist{tag}{at}", f"{100*dd.dist:.0f}")
-        mac(f"spErr{tag}{at}", pct(abs(cf.J_approx - cf.J_mc) / cf.J_mc, 1))
-        mac(f"spSAAzero{tag}{at}", thou(s4.loc["zero", "diff_vs_cf"]))
-        mac(f"spSAAfromCF{tag}{at}", thou(s4.loc["from CF", "diff_vs_cf"]))
-        mac(f"spSAAfromCF{tag}{at}Lo", thou(s4.loc["from CF", "lo"]))
-        mac(f"spSAAfromCF{tag}{at}Hi", thou(s4.loc["from CF", "hi"]))
-        mac(f"spSAAfromN{tag}{at}", thou(s4.loc["from Normal", "diff_vs_cf"]))
-        mac(f"spSAAfromCF{tag}{at}Abs", thou(abs(s4.loc["from CF", "diff_vs_cf"])))
-        mac(f"spSAAfromCF{tag}{at}AbsLo", thou(abs(s4.loc["from CF", "hi"])))
-        mac(f"spSAAfromCF{tag}{at}AbsHi", thou(abs(s4.loc["from CF", "lo"])))
-        mac(f"spSAAfromCF{tag}{at}Pct", pct(abs(s4.loc["from CF", "diff_vs_cf"]) / s4.loc["from CF", "J_mc_cf"], 2))
-mac("spSAAminAll", thou(sv.diff_vs_cf.min()))
-mac("spSAAminAllLo", thou(sv.loc[sv.diff_vs_cf.idxmin(), "lo"]))
-(GEN / "tab_opt_spread.tex").write_text("\n".join(r.replace("& -", "& $-$").replace("[-", "[$-$") for r in rows6) + "\n")
+# ---------------------------------------------------------- risk-response case (Section 7)
+cp = pd.read_csv(RES / "case_plans.csv").fillna({"actions": ""})
+cs = pd.read_csv(RES / "case_summary.csv")
+mlab = {"CF": "Cornish--Fisher", "Normal": "Normal approx.", "SAA-10k": "SAA, $N=10^4$",
+        "SAA-100k": "SAA, $N=10^5$", "No response": "No response"}
+lvl = {0.90: "Ninety", 0.95: "NinetyFive", 0.99: "NinetyNine"}
+rows7 = []
+for a in [0.90, 0.95, 0.99]:
+    q = cp[(cp["map"] == "main") & np.isclose(cp.alpha, a)].set_index("method")
+    first = True
+    for meth in ["No response", "CF", "Normal", "SAA-10k", "SAA-100k"]:
+        r = q.loc[meth]
+        lead = f"P{int(round(100*a))}" if first else ""
+        first = False
+        acts = ", ".join(x[1:] for x in r.actions.split()) if r.actions else "---"
+        gap = "---" if meth == "No response" else ("0" if r.gap == 0 else thou(r.gap))
+        ci = "" if meth == "No response" or r.gap == 0 else f"[{thou(r.gap_lo)}; {thou(r.gap_hi)}]"
+        gap = f"{gap} & {ci}"
+        rows7.append(f"{lead} & {mlab[meth]} & {acts} & {thou(r.cost)} & {thou(r.J_sim)} & {gap} & {int(r['rank'])} \\\\")
+    if a != 0.99:
+        rows7.append("\\midrule")
+(GEN / "tab_case.tex").write_text("\n".join(rows7) + "\n")
+q = cp[cp["map"] == "main"]
+qa = cp[cp["map"] == "alt"]
+mac("caseBudget", thou(225000))
+mac("caseNsets", str(int(cs.n_sets.iloc[0])))
+best = q[(q.method == "CF") & np.isclose(q.alpha, .9)].iloc[0]
+mac("caseBestActions", best.actions.replace(" ", ", "))
+mac("caseBestCost", thou(best.cost))
+mac("caseBestGtwo", f"{best.g2:.2f}".replace("-", "\\ensuremath{-}"))
+mac("caseBestShare", f"{best.share:.2f}")
+for a, at in lvl.items():
+    qq = q[np.isclose(q.alpha, a)].set_index("method")
+    mac(f"caseNone{at}", thou(qq.loc["No response"].J_sim))
+    mac(f"caseBest{at}", thou(qq.loc["CF"].J_sim))
+nm = q[(q.method == "Normal") & np.isclose(q.alpha, .9)].iloc[0]
+mac("caseNormalActions", nm.actions.replace(" ", ", "))
+mac("caseNormalGap", thou(nm.gap))
+mac("caseNormalGapLo", thou(nm.gap_lo))
+mac("caseNormalGapHi", thou(nm.gap_hi))
+mac("caseNormalGapPct", pct(nm.gap / best.J_sim, 1))
+mac("caseNormalRank", str(int(nm["rank"])))
+# skewness and mean of the CF and normal P90 plans (closed form, deterministic)
+import opt_case as _oc
+from cfmodel import aggregate
+_rk, _opts = _oc.options(_oc.MAPS["main"])
+def _plan_stats(acts):
+    c = [next((j for j, x in enumerate(o) if x[0] in acts), 0) for o in _opts]
+    P, M, S, C = _oc.params(_opts, np.array([c]))
+    return aggregate(P[0], M[0], S[0], np.ones(len(_opts)))
+for tag, row in [("CF", best), ("Normal", nm)]:
+    mean_, sd_, g1_, g2_ = _plan_stats(row.actions.split())
+    mac(f"casePlanMean{tag}", thou(mean_))
+    mac(f"casePlanSd{tag}", thou(sd_))
+    mac(f"casePlanGone{tag}", f"{float(g1_):.2f}")
+sa = q[(q.method == "SAA-10k") & np.isclose(q.alpha, .99)].iloc[0]
+mac("caseSAAtenGap", thou(sa.gap))
+mac("caseSAAtenRank", str(int(sa["rank"])))
+mac("caseCFallBest", "yes" if (cp[cp.method == "CF"]["rank"] == 1).all() else "no")
+mac("caseNormalMissMain", str(int((q[q.method == "Normal"]["rank"] > 1).sum())))
+mac("caseNormalMissAlt", str(int((qa[qa.method == "Normal"]["rank"] > 1).sum())))
+mac("caseSAAhundredAllBest", "yes" if (cp[cp.method == "SAA-100k"]["rank"] == 1).all() else "no")
+sm = cs[cs["map"] == "main"]
+mac("caseErrCFPNinetyMax", pct(sm.err_cf_p90.max(), 1))
+mac("caseErrCFMax", pct(cs.err_cf_max.max(), 1))
+mac("caseErrNPNinetyMin", pct(sm.err_n_p90.min(), 1))
+mac("caseErrNPNinetyMax", pct(sm.err_n_p90.max(), 1))
+mac("caseGtwoMax", f"{cs.g2_max.max():.2f}")
+mac("caseShareMax", f"{sm.share_max.max():.2f}")
+mac("caseTimeCF", f"{sm.t_cf_all.iloc[0]:.2f}")
+mac("caseTimeSAAten", f"{sm.t_saa10k.iloc[0]:.1f}")
+mac("caseTimeSAAhundred", f"{sm.t_saa100k.iloc[0]:.1f}")
 
 (GEN / "numbers.tex").write_text(
     "% Generated by analysis/make_outputs.py -- do not edit by hand\n"
-    "% Sources: analysis/results/{scenarios,timing,random_registers,optimization,optimization_alloc}.csv\n"
+    "% Sources: analysis/results/{scenarios,timing,random_registers*,checks_*,case_*}.csv\n"
     + "\n".join(macros) + "\n")
 print(len(macros), "macros")

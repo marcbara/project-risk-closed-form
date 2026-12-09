@@ -1,0 +1,11 @@
+ID,Name,ProbInterval,CostImpact
+R1,Under estimation of the contract duration,6,M
+R2,Problem with opponents,3,M
+R3,"Delaying in utility services (water, electricity, etc.)",2,M
+R4,Execution phase pitfalls problem,5,H
+R5,Problems related to the technical complexity,6,VH
+R6,Design changes,4,L
+R7,Delay in approval of shop drawings,5,L
+R8,Inadequate experience of sub-contractor,3,H
+R9,Shortage of material in local market,3,L
+R10,Problem in supplying equipment from abroad,7,M
