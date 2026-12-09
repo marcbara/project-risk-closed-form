@@ -3,7 +3,9 @@
 Code and data for the paper:
 
 > **Closed-Form Contingency Reserves for Project Risk Registers: A Cornish–Fisher Approximation and Its Use in Mitigation Optimization**
-> Marc Bara. Under review.
+> Marc Bara (Universitat Oberta de Catalunya). Revised version under review at *Operations Research Forum*.
+
+The tagged release `v2.0-orf-revision` is the exact code, data and outputs behind the revised manuscript.
 
 ## What the method does
 
@@ -11,7 +13,7 @@ In a project risk register, each risk has an occurrence probability and an impac
 
 ## When it is accurate
 
-The reserve was checked against Monte Carlo simulation on 6 reference registers and 960 random registers, at P80–P99 (see the paper, Section 6):
+The reserve was checked against Monte Carlo simulation on 6 reference registers, 960 random registers and 240 registers from a separate hold-out design, at P80–P99, and compared with the normal, Normal Power (three-cumulant) and translated-gamma approximations (see the paper, Section 6):
 
 - **γ2 ≤ 2** (aggregate excess kurtosis): the 90th percentile of the absolute reserve error was at most 7.0% at every level. At P99 it was much smaller than that of the normal approximation (6.0% vs 20.0%).
 - **γ2 above 2**: the error grows quickly. This happens with very wide impact ranges (q90/q10 ≥ 6). Between 2 and 4, the translated gamma computed from the same cumulants is a more robust quick estimate, but check by simulation; above 4, use simulation.
@@ -31,22 +33,25 @@ The method assumes independent risks and additive impacts. Log-normal impacts do
 | `analysis/optimize_mitigation.py` | Mitigation-budget allocation: CF, normal and SAA, each evaluated by independent simulation |
 | `analysis/checks.py` | Sensitivity check against simulation, multi-start optimization, reserve-scale error |
 | `analysis/make_outputs.py` | Writes every number and table body used in the paper (`analysis/generated/`) |
-| `analysis/results/` | Stored outputs of the three experiments |
-| `src/`, `results/`, `paper/` | First version of the study, kept for provenance; its code used the same (correct) cumulant formulas |
+| `analysis/results/` | Stored outputs of all experiments |
+| `src/`, `results/`, `paper/` | First submitted version of the study, kept for provenance only. Its code used the same (correct) cumulant formulas, but its typeset formulas for the excess kurtosis and the Cornish–Fisher coefficients contain errors corrected in the revision |
 
 ## Reproducing the results
 
 ```bash
+python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 python analysis/validate_scenarios.py     # ~15 s
 python analysis/random_registers.py       # ~2 min on 6 cores
 python analysis/random_registers.py --holdout
-python analysis/checks.py                 # ~30 s
 python analysis/optimize_mitigation.py    # ~30 s
+python analysis/checks.py                 # ~30 s (reads the optimization results)
 python analysis/make_outputs.py           # numbers.tex and table bodies
 ```
 
-All random numbers come from NumPy's PCG64 generator, with seeds fixed in the scripts. A rerun reproduces the stored CSV files exactly, except for the run times. Results were produced with Python 3.13, NumPy 2.5, SciPy 1.18 and pandas.
+All random numbers come from NumPy's PCG64 generator, with seeds fixed in the scripts. With the pinned versions in `requirements.txt` (Python 3.13, NumPy 2.5.5, SciPy 1.18.1, pandas 3.1.2), a rerun from a fresh clone reproduces the stored CSV files and every number in `analysis/generated/` exactly, except for the run times (`timing.csv` and the timing macros). Every number and table in the paper is read from `analysis/generated/`.
+
+Total run time is about 5 minutes on a 6-core machine.
 
 ## Minimal use
 
@@ -64,6 +69,10 @@ mean, sd, g1, g2 = aggregate(p, mu, sigma, s)
 reserve = cf_reserve(0.90, p, mu, sigma, s)    # P90 reserve above E[X]
 print(mean, reserve, g2)                       # check g2 <= 2 before relying on it
 ```
+
+## Citation
+
+If you use this code, please cite the paper (see `CITATION.cff`).
 
 ## License
 
