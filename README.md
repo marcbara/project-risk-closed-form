@@ -2,7 +2,7 @@
 
 Code and data for the paper:
 
-> **Closed-Form Contingency Reserves for Project Risk Registers: A Cornish–Fisher Approximation and Its Use in Mitigation Optimization**
+> **Closed-Form Contingency Reserves: Enabling Optimization-Based Project Risk Management**
 > Marc Bara (Universitat Oberta de Catalunya). Revised version under review at *Operations Research Forum*.
 
 The tagged release `v2.0-orf-revision` is the exact code, data and outputs behind the revised manuscript.
