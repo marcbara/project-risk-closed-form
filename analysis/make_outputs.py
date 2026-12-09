@@ -325,7 +325,7 @@ for a in [0.90, 0.95, 0.99]:
 q = cp[cp["map"] == "main"]
 qa = cp[cp["map"] == "alt"]
 mac("caseBudget", thou(225000))
-mac("caseNsets", str(int(cs.n_sets.iloc[0])))
+mac("caseNsets", thou(int(cs.n_sets.iloc[0])))
 best = q[(q.method == "CF") & np.isclose(q.alpha, .9)].iloc[0]
 mac("caseBestActions", best.actions.replace(" ", ", "))
 mac("caseBestCost", thou(best.cost))
