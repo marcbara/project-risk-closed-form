@@ -80,5 +80,3 @@ if __name__ == "__main__":
         raise SystemExit
     grad_timing()
     sensitivities()
-    multistart()
-    opt_reserve()
